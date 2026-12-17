@@ -1,60 +1,126 @@
 import './style.css'
-import heroImg from './assets/hero.png'
-import typescriptLogo from './assets/typescript.svg'
-import viteLogo from './assets/vite.svg'
-import { setupCounter } from './counter.ts'
 
-document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
-<section id="center">
-  <div class="hero">
-    <img src="${heroImg}" class="base" width="170" height="179">
-    <img src="${typescriptLogo}" class="framework" alt="TypeScript logo"/>
-    <img src="${viteLogo}" class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/main.ts</code> and save to test <code>HMR</code></p>
-  </div>
-  <button id="counter" type="button" class="counter"></button>
-</section>
+import Matter from 'matter-js'
 
-<div class="ticks"></div>
+import {getCSSVar, getRandomNumberInRange} from './helpers.ts'
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#documentation-icon"></use></svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank">
-          <img class="logo" src="${viteLogo}" alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://www.typescriptlang.org" target="_blank">
-          <img class="button-icon" src="${typescriptLogo}" alt="">
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true"><use href="/icons.svg#social-icon"></use></svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li><a href="https://github.com/vitejs/vite" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#github-icon"></use></svg>GitHub</a></li>
-      <li><a href="https://chat.vite.dev/" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#discord-icon"></use></svg>Discord</a></li>
-      <li><a href="https://x.com/vite_js" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#x-icon"></use></svg>X.com</a></li>
-      <li><a href="https://bsky.app/profile/vite.dev" target="_blank"><svg class="button-icon" role="presentation" aria-hidden="true"><use href="/icons.svg#bluesky-icon"></use></svg>Bluesky</a></li>
-    </ul>
-  </div>
-</section>
+const app = document.querySelector<HTMLDivElement>('#app');
 
-<div class="ticks"></div>
-<section id="spacer"></section>
-`
+if (app)
+{
+  // colours
+  const windowColour = getCSSVar('--window-bg', '#ffffff');
+  const groundColour = getCSSVar('--temp3', '#ffffff');
+  const smallGuysColour = getCSSVar('--bg', '#ffffff');
 
-setupCounter(document.querySelector<HTMLButtonElement>('#counter')!)
+  const width = 864;
+  const height = 564;
+
+  const engine = Matter.Engine.create();
+
+  const render = Matter.Render.create(
+    {
+      element: app, 
+      engine,
+      options: 
+      {
+        width,
+        height,
+        wireframes: false,
+        background: windowColour,
+      }
+    },
+  );
+
+  // Border boxes
+
+  const wallThickness = 100;
+  const visibleWallThickness = 3;
+
+  const ground = Matter.Bodies.rectangle(width / 2, height - visibleWallThickness + wallThickness / 2, width, wallThickness,
+    {
+      isStatic: true,
+      render : {fillStyle: groundColour},
+    }
+  );
+
+  const ceiling = Matter.Bodies.rectangle(width / 2, visibleWallThickness - wallThickness / 2, width, wallThickness,
+    {
+      isStatic: true,
+      render : {fillStyle: groundColour},
+    }
+  );
+
+  const rightWall = Matter.Bodies.rectangle(width - visibleWallThickness + wallThickness / 2, height / 2, wallThickness, height,
+    {
+      isStatic: true,
+      render : {fillStyle: groundColour},
+    }
+  );
+
+  const leftWall = Matter.Bodies.rectangle(visibleWallThickness - wallThickness / 2, height / 2, wallThickness, height,
+    {
+      isStatic: true,
+      render : {fillStyle: groundColour},
+    }
+  );
+
+  // Physical buttons
+
+  // Draggable litle guys
+  const characters: Matter.Body[] = [];
+  const xLocations: number[] = [];
+  const characterRadius = 12;
+  const maxAttempts = 1;
+  const minSpacing = characterRadius * 2 + 1;
+
+  for (let index = 0; index < 6; index++) 
+  { 
+    let xLocation = getRandomNumberInRange(visibleWallThickness + characterRadius, width - visibleWallThickness - characterRadius);
+    for (let j = 0; j < maxAttempts; j++) 
+    {
+      if (xLocations.every((x) => Math.abs(x - xLocation) >= minSpacing))
+      {
+        break;
+      }
+      xLocation = getRandomNumberInRange(visibleWallThickness + characterRadius, width - visibleWallThickness - characterRadius);
+    }
+
+    xLocations.push(xLocation);
+    const randomHeightDif = getRandomNumberInRange(0, 20);
+     const character = Matter.Bodies.circle(xLocation , height - 50 - randomHeightDif, characterRadius, 
+      {
+        restitution: 0.2,
+        friction: 0.2,
+        render: {fillStyle: smallGuysColour}
+      }
+    );
+    characters.push(character);
+  }
+
+  // Mouse handling
+  const mouse = Matter.Mouse.create(render.canvas);
+  const mouseConstraint = Matter.MouseConstraint.create(
+    engine, 
+    {
+      mouse,
+      constraint:
+      {
+        stiffness: 0.2,
+        render: {visible: false}
+      }
+    }
+  );
+
+  render.mouse = mouse;
+
+  // Canvas
+  render.canvas.style.display = 'block';
+
+  Matter.Composite.add(engine.world,[ground, ceiling, rightWall, leftWall, ...characters, mouseConstraint]);
+
+  Matter.Render.run(render);
+  const runner = Matter.Runner.create();
+
+  Matter.Runner.run(runner, engine);
+}
